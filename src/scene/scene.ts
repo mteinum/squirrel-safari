@@ -1,3 +1,4 @@
+import { addTerrain, groundY, inWater } from "./terrain";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { project, insidePolygon } from "../data/geo";
@@ -62,45 +63,10 @@ export function createScene(
   sun.shadow.bias = -0.001;
   sun.shadow.normalBias = 1;
   scene.add(sun);
-  const groundMaterial = new THREE.MeshStandardMaterial({
-    color: 0x90a865,
-    roughness: 1,
-  });
-  const sideMaterial = new THREE.MeshStandardMaterial({
-    color: 0xb28859,
-    roughness: 1,
-  });
   const polygons = park.geometry.coordinates.map((poly) =>
     poly.map((ring) => ring.map((p) => project(p[0], p[1]))),
   );
-  for (const polygon of polygons) {
-    const shape = new THREE.Shape(
-      polygon[0].map((p) => new THREE.Vector2(p.x, -p.z)),
-    );
-    polygon
-      .slice(1)
-      .forEach((ring) =>
-        shape.holes.push(
-          new THREE.Path(ring.map((p) => new THREE.Vector2(p.x, -p.z))),
-        ),
-      );
-    const geometry = new THREE.ExtrudeGeometry(shape, {
-      depth: 5,
-      bevelEnabled: false,
-    });
-    const mesh = new THREE.Mesh(geometry, [groundMaterial, sideMaterial]);
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.position.y = -5;
-    mesh.receiveShadow = true;
-    scene.add(mesh);
-    const line = new THREE.LineLoop(
-      new THREE.BufferGeometry().setFromPoints(
-        polygon[0].map((p) => new THREE.Vector3(p.x, 0.35, p.z)),
-      ),
-      new THREE.LineBasicMaterial({ color: 0xd4d7a8 }),
-    );
-    scene.add(line);
-  }
+  addTerrain(scene, polygons);
   const isLand = (x: number, z: number) =>
     polygons.some(
       (poly) =>
@@ -109,93 +75,101 @@ export function createScene(
     );
   const mat = (color: number) =>
     new THREE.MeshStandardMaterial({ color, roughness: 1 });
-  // These decorative water shapes, paths and tree positions are illustrative, not source geography.
-  const lakeMaterial = mat(0x409ba4);
-  const shoreMaterial = mat(0xe9cf91);
-  const shallows = mat(0x75c3b9);
-  const glints = new THREE.InstancedMesh(
-    new THREE.CircleGeometry(1, 8),
-    mat(0xc0e5d8),
-    48,
-  );
-  scene.add(glints);
-  const lakes: number[][] = [];
-  function lake(x: number, z: number, rx: number, rz: number) {
-    const outline = Array.from({ length: 28 }, (_, i) => {
-      const a = (i / 28) * Math.PI * 2,
-        r = 1 + 0.09 * Math.sin(a * 3);
-      return new THREE.Vector2(
-        x + Math.cos(a) * rx * r,
-        -z + Math.sin(a) * rz * r,
-      );
-    });
-    const shape = new THREE.ShapeGeometry(new THREE.Shape(outline));
-    shape.translate(-x, z, 0);
-    [shoreMaterial, shallows, lakeMaterial].forEach((material, level) => {
-      const layer = new THREE.Mesh(shape, material);
-      layer.rotation.x = -Math.PI / 2;
-      layer.position.set(x, 0.29 + level * 0.1, z);
-      layer.scale.setScalar(1 - level * 0.065);
-      layer.receiveShadow = true;
-      scene.add(layer);
-    });
-    const ripple = new THREE.Object3D();
-    ripple.rotation.x = -Math.PI / 2;
-    for (let i = 0; i < 12; i++) {
-      const angle = i * 2.4;
-      const radius = Math.sqrt((i + 1) / 12) * 0.68;
-      ripple.position.set(
-        x + rx * radius * Math.cos(angle),
-        0.57,
-        z + rz * radius * Math.sin(angle),
-      );
-      ripple.scale.set(rx * (0.06 + (i % 3) * 0.035), rz * 0.009, 1);
-      ripple.updateMatrix();
-      glints.setMatrixAt(lakes.length * 12 + i, ripple.matrix);
-    }
-    lakes.push([x, z, rx, rz]);
-  }
-  lake(4, -45, 28, 36);
-  lake(-15, 78, 18, 21);
-  lake(12, 156, 9, 12);
-  lake(-12, -162, 11, 13);
+  // Illustrative walking routes follow the ground and skirt the lakes.
   function path(points: number[][], width: number) {
     const curve = new THREE.CatmullRomCurve3(
-      points.map((p) => new THREE.Vector3(p[0], 0.38, p[1])),
+      points.map(([x, z]) => new THREE.Vector3(x, 0, z)),
     );
-    const mesh = new THREE.Mesh(
-      new THREE.TubeGeometry(curve, 100, width, 4, false),
-      mat(0xd6c598),
+    const vertices: number[] = [],
+      indices: number[] = [];
+    const steps = Math.ceil(curve.getLength() * 2);
+    for (let i = 0; i <= steps; i++) {
+      const p = curve.getPointAt(i / steps),
+        t = curve.getTangentAt(i / steps);
+      for (let j = -1; j <= 1; j++) {
+        const x = p.x + j * t.z * width,
+          z = p.z - j * t.x * width;
+        vertices.push(x, groundY(x, z) + 0.115, z);
+        const k = i * 3 + j + 1;
+        if (i && j < 1) indices.push(k - 3, k, k + 1, k - 3, k + 1, k - 2);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute(
+      "position",
+      new THREE.Float32BufferAttribute(vertices, 3),
     );
-    mesh.scale.y = 0.14;
-    mesh.position.y = 0.3;
-    scene.add(mesh);
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    const trail = new THREE.Mesh(geometry, mat(0xe0c995));
+    trail.receiveShadow = true;
+    scene.add(trail);
   }
   path(
     [
-      [-22, 185],
-      [-28, 130],
-      [5, 108],
-      [27, 62],
-      [29, 0],
-      [34, -58],
-      [13, -110],
-      [-24, -176],
+      [-23, 200],
+      [-29, 175],
+      [-17, 145],
+      [-28, 116],
+      [-35, 90],
+      [-33, 64],
+      [-21, 30],
+      [-32, 0],
+      [-35, -47],
+      [-30, -80],
+      [-6, -107],
+      [-15, -126],
+      [-26, -154],
+      [-16, -183],
+      [0, -193],
     ],
-    1.6,
+    1,
   );
   path(
     [
-      [27, 178],
-      [26, 127],
-      [-25, 100],
-      [-30, 40],
-      [-32, -18],
-      [-29, -83],
-      [22, -150],
-      [23, -180],
+      [3, 199],
+      [7, 180],
+      [29, 146],
+      [23, 112],
+      [21, 77],
+      [29, 37],
+      [17, 12],
+      [32, -9],
+      [39, -44],
+      [36, -73],
+      [20, -94],
+      [25, -130],
+      [6, -154],
+      [-1, -171],
+      [-14, -182],
     ],
-    1.3,
+    0.9,
+  );
+  path(
+    [
+      [-20, 145],
+      [6, 138],
+      [27, 146],
+    ],
+    0.65,
+  );
+  path(
+    [
+      [-23, 32],
+      [-6, 28],
+      [11, 33],
+      [27, 35],
+    ],
+    0.65,
+  );
+  path(
+    [
+      [-30, -80],
+      [-14, -93],
+      [11, -96],
+      [21, -94],
+    ],
+    0.65,
   );
   let seed = 3481;
   const random = () => {
@@ -221,19 +195,16 @@ export function createScene(
     for (let attempt = 0; attempt < 100; attempt++) {
       x = (random() - 0.5) * 88;
       z = (random() - 0.5) * 390;
-      const inLake = lakes.some(
-        ([cx, cz, rx, rz]) =>
-          ((x - cx) / (rx + 3)) ** 2 + ((z - cz) / (rz + 3)) ** 2 < 1.2,
-      );
-      if (isLand(x, z) && !inLake) break;
+      if (isLand(x, z) && !inWater(x, z)) break;
     }
     const s = 2.5 + random() * 2;
     dummy.rotation.y = 0;
-    dummy.position.set(x, 2, z);
+    const base = groundY(x, z);
+    dummy.position.set(x, base + 2, z);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
     trunks.setMatrixAt(i, dummy.matrix);
-    const height = 5 + random() * 2;
+    const height = base + 5 + random() * 2;
     const stretch = 1.1 + random() * 0.5;
     const angle = random() * 6;
     const colour = new THREE.Color(
@@ -368,7 +339,11 @@ export function createScene(
         observation.id === selectedObservation?.id
           ? selectedModel.scale.y * 3.5 + 1
           : 5;
-      const screen = new THREE.Vector3(p.x, height, p.z).project(camera);
+      const screen = new THREE.Vector3(
+        p.x,
+        groundY(p.x, p.z) + height,
+        p.z,
+      ).project(camera);
       const x = ((screen.x + 1) * host.clientWidth) / 2;
       const y = ((1 - screen.y) * host.clientHeight) / 2;
       const blocked = positions.some(
@@ -466,7 +441,7 @@ export function createScene(
     const size = THREE.MathUtils.clamp(distance / 700, 0.55, 1.35);
     observations.forEach((o, i) => {
       const p = project(o.longitude, o.latitude);
-      dummy.position.set(p.x, 1.4, p.z);
+      dummy.position.set(p.x, groundY(p.x, p.z) + 1.4, p.z);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.setScalar(
         o.id === selectedObservation?.id && animator
@@ -496,7 +471,7 @@ export function createScene(
         .slice(0, mobile ? 12 : 28);
       candidates.forEach(({ o, p }) => {
         const model = resources.create(o.fur);
-        model.position.set(p.x, 0.5, p.z);
+        model.position.set(p.x, groundY(p.x, p.z) + 0.5, p.z);
         model.scale.setScalar(1.4);
         model.rotation.y = p.x;
         nearModels.add(model);
@@ -578,7 +553,9 @@ export function createScene(
     for (let attempt = 0; attempt < 12; attempt++) {
       const points = polygons
         .flatMap((poly) => poly[0])
-        .map((p) => new THREE.Vector3(p.x, 0, p.z).project(camera));
+        .map((p) =>
+          new THREE.Vector3(p.x, groundY(p.x, p.z), p.z).project(camera),
+        );
       const extent = Math.max(
         ...points.map((p) =>
           Math.max(Math.abs(p.x) / 0.88, Math.abs(p.y) / (mobile ? 0.66 : 0.8)),
@@ -727,7 +704,11 @@ export function createScene(
         bestDistance = e.pointerType === "touch" ? 18 : 9;
       for (const observation of observations) {
         const p = project(observation.longitude, observation.latitude);
-        const screen = new THREE.Vector3(p.x, 1.4, p.z).project(camera);
+        const screen = new THREE.Vector3(
+          p.x,
+          groundY(p.x, p.z) + 1.4,
+          p.z,
+        ).project(camera);
         if (screen.z < -1 || screen.z > 1) continue;
         const distance = Math.hypot(
           ((screen.x + 1) * rect.width) / 2 + rect.left - e.clientX,
@@ -807,7 +788,7 @@ export function createScene(
       selectedObservation = observation;
       rebuildPins();
       const p = project(observation.longitude, observation.latitude);
-      selected.position.set(p.x, 0, p.z);
+      selected.position.set(p.x, groundY(p.x, p.z), p.z);
       selected.visible = true;
       selectedModel.clear();
       const model = resources.create(observation.fur);
@@ -844,7 +825,7 @@ export function createScene(
       cancelAnimationFrame(portraitFrame);
       portraitFrame = requestAnimationFrame(renderPortrait);
       if (fly) {
-        const to = new THREE.Vector3(p.x, 0, p.z),
+        const to = new THREE.Vector3(p.x, groundY(p.x, p.z), p.z),
           cameraTo = to.clone().add(new THREE.Vector3(36, 37, 52));
         if (reducedMotion.matches) {
           camera.position.copy(cameraTo);

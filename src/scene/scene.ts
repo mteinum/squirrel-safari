@@ -30,7 +30,7 @@ export function createScene(
   const mobile = matchMedia("(max-width: 760px)").matches;
   renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.5 : 2));
   renderer.shadowMap.enabled = !mobile;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.setClearColor(0xe9ecdf, 0);
   renderer.domElement.setAttribute(
     "aria-label",
@@ -49,9 +49,9 @@ export function createScene(
   controls.maxTargetRadius = 230;
   controls.enablePan = true;
   controls.screenSpacePanning = false;
-  scene.add(new THREE.HemisphereLight(0xfff8e6, 0x718570, 2.6));
-  const sun = new THREE.DirectionalLight(0xffe5b3, 3.3);
-  sun.position.set(-120, 240, 80);
+  scene.add(new THREE.HemisphereLight(0xfff7ef, 0x8597a5, 2.25));
+  const sun = new THREE.DirectionalLight(0xffefcf, 2.65);
+  sun.position.set(-170, 225, 50);
   sun.castShadow = !mobile;
   sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.camera.left = -220;
@@ -63,11 +63,11 @@ export function createScene(
   sun.shadow.normalBias = 1;
   scene.add(sun);
   const groundMaterial = new THREE.MeshStandardMaterial({
-    color: 0x879761,
+    color: 0x90a865,
     roughness: 1,
   });
   const sideMaterial = new THREE.MeshStandardMaterial({
-    color: 0xab956f,
+    color: 0xb28859,
     roughness: 1,
   });
   const polygons = park.geometry.coordinates.map((poly) =>
@@ -110,7 +110,16 @@ export function createScene(
   const mat = (color: number) =>
     new THREE.MeshStandardMaterial({ color, roughness: 1 });
   // These decorative water shapes, paths and tree positions are illustrative, not source geography.
-  const lakeMaterial = mat(0x86b6ac);
+  const lakeMaterial = mat(0x409ba4);
+  const shoreMaterial = mat(0xe9cf91);
+  const shallows = mat(0x75c3b9);
+  const glints = new THREE.InstancedMesh(
+    new THREE.CircleGeometry(1, 8),
+    mat(0xc0e5d8),
+    48,
+  );
+  scene.add(glints);
+  const lakes: number[][] = [];
   function lake(x: number, z: number, rx: number, rz: number) {
     const outline = Array.from({ length: 28 }, (_, i) => {
       const a = (i / 28) * Math.PI * 2,
@@ -120,13 +129,31 @@ export function createScene(
         -z + Math.sin(a) * rz * r,
       );
     });
-    const water = new THREE.Mesh(
-      new THREE.ShapeGeometry(new THREE.Shape(outline)),
-      lakeMaterial,
-    );
-    water.rotation.x = -Math.PI / 2;
-    water.position.y = 0.5;
-    scene.add(water);
+    const shape = new THREE.ShapeGeometry(new THREE.Shape(outline));
+    shape.translate(-x, z, 0);
+    [shoreMaterial, shallows, lakeMaterial].forEach((material, level) => {
+      const layer = new THREE.Mesh(shape, material);
+      layer.rotation.x = -Math.PI / 2;
+      layer.position.set(x, 0.29 + level * 0.1, z);
+      layer.scale.setScalar(1 - level * 0.065);
+      layer.receiveShadow = true;
+      scene.add(layer);
+    });
+    const ripple = new THREE.Object3D();
+    ripple.rotation.x = -Math.PI / 2;
+    for (let i = 0; i < 12; i++) {
+      const angle = i * 2.4;
+      const radius = Math.sqrt((i + 1) / 12) * 0.68;
+      ripple.position.set(
+        x + rx * radius * Math.cos(angle),
+        0.57,
+        z + rz * radius * Math.sin(angle),
+      );
+      ripple.scale.set(rx * (0.06 + (i % 3) * 0.035), rz * 0.009, 1);
+      ripple.updateMatrix();
+      glints.setMatrixAt(lakes.length * 12 + i, ripple.matrix);
+    }
+    lakes.push([x, z, rx, rz]);
   }
   lake(4, -45, 28, 36);
   lake(-15, 78, 18, 21);
@@ -178,8 +205,8 @@ export function createScene(
   const count = mobile ? 100 : 200;
   const leaves = new THREE.InstancedMesh(
     new THREE.IcosahedronGeometry(1, 0),
-    mat(0xffffff),
-    count,
+    new THREE.MeshStandardMaterial({ flatShading: true, roughness: 1 }),
+    count * 3,
   );
   const trunks = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(0.35, 0.6, 5, 5),
@@ -187,32 +214,49 @@ export function createScene(
     count,
   );
   const dummy = new THREE.Object3D(),
-    treeColors = [0xbc753d, 0xc99845, 0xe2b75d, 0x56714d, 0x6e7f51, 0xa94f32];
+    treeColors = [0xd85b29, 0xe98c27, 0xf4bc41, 0x38694f, 0x75954d, 0xb83d29];
   for (let i = 0; i < count; i++) {
     let x = 0,
       z = 0;
     for (let attempt = 0; attempt < 100; attempt++) {
       x = (random() - 0.5) * 88;
       z = (random() - 0.5) * 390;
-      const inLake =
-        ((x - 4) / 34) ** 2 + ((z + 45) / 42) ** 2 < 1 ||
-        ((x + 15) / 23) ** 2 + ((z - 78) / 27) ** 2 < 1;
+      const inLake = lakes.some(
+        ([cx, cz, rx, rz]) =>
+          ((x - cx) / (rx + 3)) ** 2 + ((z - cz) / (rz + 3)) ** 2 < 1.2,
+      );
       if (isLand(x, z) && !inLake) break;
     }
     const s = 2.5 + random() * 2;
+    dummy.rotation.y = 0;
     dummy.position.set(x, 2, z);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
     trunks.setMatrixAt(i, dummy.matrix);
-    dummy.position.y = 5 + random() * 2;
-    dummy.scale.set(s, s * (1.1 + random() * 0.5), s);
-    dummy.rotation.y = random() * 6;
-    dummy.updateMatrix();
-    leaves.setMatrixAt(i, dummy.matrix);
-    leaves.setColorAt(
-      i,
-      new THREE.Color(treeColors[Math.floor(random() * treeColors.length)]),
+    const height = 5 + random() * 2;
+    const stretch = 1.1 + random() * 0.5;
+    const angle = random() * 6;
+    const colour = new THREE.Color(
+      treeColors[Math.floor(random() * treeColors.length)],
     );
+    // A sunlit crown and two lower boughs share a single draw call.
+    for (let j = 0; j < 3; j++) {
+      const offset = j === 0 ? 0 : (j === 1 ? -0.52 : 0.5) * s;
+      const radius = s * (j === 0 ? 0.84 : 0.66);
+      dummy.position.set(
+        x + offset * Math.cos(angle),
+        height + s * (0.37 - j * 0.28),
+        z + offset * Math.sin(angle),
+      );
+      dummy.scale.set(radius, radius * stretch, radius);
+      dummy.rotation.y = angle + j;
+      dummy.updateMatrix();
+      leaves.setMatrixAt(i * 3 + j, dummy.matrix);
+      leaves.setColorAt(
+        i * 3 + j,
+        colour.clone().multiplyScalar(1.15 - j * 0.21),
+      );
+    }
   }
   leaves.castShadow = true;
   trunks.castShadow = true;
@@ -346,7 +390,7 @@ export function createScene(
       }
     }
   }
-  const selectionMaterials = new Set<THREE.Material>();
+
   let portraitFrame = 0;
   const markerGeometry = new THREE.SphereGeometry(1, 8, 6);
   const markers = new THREE.InstancedMesh(
@@ -367,6 +411,9 @@ export function createScene(
   );
   halo.rotation.x = -Math.PI / 2;
   halo.position.y = 1;
+  // Start a fresh depth buffer for the foreground animal so trees cannot
+  // obscure it, while its own features still occlude each other correctly.
+  halo.onBeforeRender = (renderer) => renderer.clearDepth();
   halo.renderOrder = 5;
   selected.add(halo);
   selected.visible = false;
@@ -435,8 +482,10 @@ export function createScene(
       const candidates = observations
         .map((o) => ({ o, p: project(o.longitude, o.latitude) }))
         .filter(
-          ({ o, p }) =>
-            o.id !== selectedObservation?.id &&
+          ({ p }) =>
+            (!selectedObservation ||
+              Math.hypot(p.x - selected.position.x, p.z - selected.position.z) >
+                6) &&
             Math.hypot(p.x - controls.target.x, p.z - controls.target.z) < 35,
         )
         .sort(
@@ -454,7 +503,7 @@ export function createScene(
       });
     }
     if (selectedObservation) {
-      const scale = THREE.MathUtils.clamp(distance / 55, 2.1, 2.8);
+      const scale = THREE.MathUtils.clamp(distance / 28, 2.1, 4.5);
       selectedModel.scale.setScalar(scale);
       halo.scale.setScalar(scale / 1.7);
     }
@@ -521,7 +570,7 @@ export function createScene(
   function reset() {
     tween = null;
     controls.target.set(0, 0, 0);
-    camera.position.set(230, 320, 320).multiplyScalar(1.15);
+    camera.position.set(mobile ? 110 : 230, 320, 320).multiplyScalar(0.93);
     camera.lookAt(controls.target);
     camera.updateMatrixWorld();
     // Fit the real park outline to narrow screens as well as wide canvases.
@@ -532,7 +581,7 @@ export function createScene(
         .map((p) => new THREE.Vector3(p.x, 0, p.z).project(camera));
       const extent = Math.max(
         ...points.map((p) =>
-          Math.max(Math.abs(p.x) / 0.88, Math.abs(p.y) / 0.75),
+          Math.max(Math.abs(p.x) / 0.88, Math.abs(p.y) / (mobile ? 0.66 : 0.8)),
         ),
       );
       if (extent <= 1.01) break;
@@ -746,8 +795,6 @@ export function createScene(
       selected.visible = false;
       selectedObservation = null;
       reaction.hidden = true;
-      selectionMaterials.forEach((material) => material.dispose());
-      selectionMaterials.clear();
       rebuildPins();
       resize();
       changed();
@@ -762,20 +809,10 @@ export function createScene(
       const p = project(observation.longitude, observation.latitude);
       selected.position.set(p.x, 0, p.z);
       selected.visible = true;
-      selectionMaterials.forEach((m) => m.dispose());
-      selectionMaterials.clear();
       selectedModel.clear();
       const model = resources.create(observation.fur);
       model.traverse((obj) => {
-        if (obj instanceof THREE.Mesh) {
-          obj.material = (obj.material as THREE.Material).clone();
-          (obj.material as THREE.Material).depthTest = false;
-          obj.renderOrder = 6;
-        }
-      });
-      model.traverse((obj) => {
-        if (obj instanceof THREE.Mesh)
-          selectionMaterials.add(obj.material as THREE.Material);
+        if (obj instanceof THREE.Mesh) obj.renderOrder = 6;
       });
       selectedModel.add(model);
       try {
@@ -808,7 +845,7 @@ export function createScene(
       portraitFrame = requestAnimationFrame(renderPortrait);
       if (fly) {
         const to = new THREE.Vector3(p.x, 0, p.z),
-          cameraTo = to.clone().add(new THREE.Vector3(55, 75, 75));
+          cameraTo = to.clone().add(new THREE.Vector3(36, 37, 52));
         if (reducedMotion.matches) {
           camera.position.copy(cameraTo);
           controls.target.copy(to);
@@ -880,7 +917,6 @@ export function createScene(
       });
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
-      selectionMaterials.forEach((m) => m.dispose());
       resources.dispose();
       sun.shadow.dispose();
       renderer.dispose();

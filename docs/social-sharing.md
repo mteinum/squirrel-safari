@@ -4,7 +4,7 @@ The page includes static [Open Graph metadata](https://ogp.me/) for Facebook and
 
 The artwork is bundled at `public/social/squirrel-safari-v1.png` (1735 × 906 PNG, approximately 1.91:1). Vite copies it into `dist/social/`; the existing deployment uploads it before publishing `index.html`. It is not loaded by the application interface.
 
-The absolute image URL and `og:url` in `index.html` target **https://app.teinum.no/squirrel/**. If the public domain or deployment subdirectory changes, update these metadata URLs as well as `BASE_PATH`. Relative asset URLs remain in use for the application itself.
+The absolute image URL and `og:url` in `index.html` target **https://squirrel.teinum.no/**. If the public domain or deployment subdirectory changes, update these metadata URLs as well as `BASE_PATH`. Relative asset URLs remain in use for the application itself.
 
 This is an app-level preview: every observation uses the same title and artwork. Sharing services that honour `og:url` may link to the app homepage rather than retain a sighting query parameter. Direct copied sighting links continue to restore the selected observation. Per-observation crawler metadata would require separate generated pages or request-time HTML.
 

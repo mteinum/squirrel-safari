@@ -1509,10 +1509,9 @@
     padding: 11px 9px;
   }
 }
-@media (max-width: 760px) {
-  .safari .has-selection .park-intro {
-    display: none;
-  }
+.safari .has-selection .park-intro,
+.safari .has-selection .park-annotation {
+  display: none;
 }
 
 .safari .featured-squirrel {

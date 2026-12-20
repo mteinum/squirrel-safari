@@ -733,7 +733,7 @@
 .safari .squirrel-pin {
   position: absolute;
   pointer-events: auto;
-  transform: translate(-50%, -100%);
+  transform: translate(-50%, -100%) rotate(-45deg);
   border: 2px solid #fff9e8;
   color: #fff9e8;
   background: #8a5b32;
@@ -742,7 +742,6 @@
   min-height: 39px;
   padding: 5px;
   border-radius: 55% 55% 55% 5%;
-  rotate: -45deg;
   box-shadow: -2px 3px 7px #37402b44;
 }
 .safari .pin-acorn {
@@ -754,7 +753,7 @@
   height: 24px;
 }
 .safari .selected-pin {
-  rotate: 0deg;
+  transform: translate(-50%, -100%);
   border-radius: 12px;
   width: auto;
   height: auto;

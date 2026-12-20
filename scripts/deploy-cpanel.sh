@@ -18,10 +18,9 @@ build_dir=${1:-dist}
 [[ "$port" =~ ^[0-9]{1,5}$ ]] && ((10#$port > 0 && 10#$port <= 65535)) || fail 'CPANEL_PORT must be a valid port number.'
 ((10#$port != 2083)) || fail '2083 is the HTTPS cPanel interface. Set the SSH port, usually 22.'
 [[ "$user" =~ ^[A-Za-z0-9_][A-Za-z0-9_-]*$ ]] || fail 'CPANEL_USERNAME must be the SSH account username.'
-[[ "$destination" =~ ^/[A-Za-z0-9_./-]+/squirrel$ ]] || fail 'CPANEL_DEPLOY_PATH must be an absolute path ending in /squirrel, without spaces or shell characters.'
-[[ "$destination" != *'//'* && "$destination/" != *'/../'* && "$destination/" != *'/./'* ]] || fail 'CPANEL_DEPLOY_PATH must not contain empty, . or .. path segments.'
+[[ "$destination" == "/home/$user/squirrel.teinum.no" ]] || fail 'Expected the squirrel.teinum.no document root for this account.'
 [[ -f "$build_dir/index.html" && -d "$build_dir/assets" && -f "$build_dir/data/census.json" && -f "$build_dir/data/park.json" ]] || fail 'Build the complete site before deploying.'
-grep -q '/squirrel/assets/' "$build_dir/index.html" || fail 'Build with BASE_PATH=/squirrel/ before deploying.'
+grep -Fq 'src="/assets/' "$build_dir/index.html" || fail 'Build with BASE_PATH=/ before deploying.'
 for command in ssh ssh-agent ssh-add ssh-keygen rsync; do
   command -v "$command" >/dev/null || fail "Install $command before deploying."
 done
@@ -103,4 +102,4 @@ remote_index="$destination/.index-$(basename "$ssh_dir").html"
 rsync -rlz --chmod=F644 --rsh="$ssh_dir/transport" \
   "$build_dir/index.html" "squirrel-deploy:$remote_index"
 ssh -F "$ssh_dir/config" squirrel-deploy "mv -f -- '$remote_index' '$destination/index.html'"
-printf 'Published build to https://app.teinum.no/squirrel/\n'
+printf 'Published build to https://squirrel.teinum.no/\n'

@@ -1,4 +1,4 @@
-# Deploy to app.teinum.no/squirrel
+# Deploy to squirrel.teinum.no
 
 The existing [teinum.no workflow](https://github.com/mteinum/teinum.no/blob/main/.github/workflows/build.yml) deploys with rsync over SSH. Squirrel Safari uses the same connection-variable and key-secret names, supports encrypted keys, and publishes only its own app directory.
 
@@ -6,17 +6,11 @@ Keep the hosting account's connection details in GitHub Actions configuration ra
 
 ## 1. Deployment destination
 
-The path displayed by cPanel may be relative to the account's home directory. Configure the absolute SSH path for the app's final upload folder. For example, replacing `ACCOUNT` with the actual account directory:
-
-```text
-CPANEL_DEPLOY_PATH=/home/ACCOUNT/app.teinum.no/squirrel
-```
-
-The workflow uses this absolute path exactly and does not append another `squirrel` folder. The script requires the parent directory to exist and creates the final `squirrel` directory if needed. It rejects destinations without the `/squirrel` suffix and paths containing traversal or shell characters. If an absolute parent is missing but its account-relative equivalent exists, it reports the resolved path without uploading files.
+The workflow derives `CPANEL_DEPLOY_PATH` as `/home/ACCOUNT/squirrel.teinum.no` from `CPANEL_USERNAME`. The script checks the full path before uploading. An older repository variable named `CPANEL_DEPLOY_PATH` is ignored. The old site is left in place.
 
 **The teinum.no workflow runs `rsync --delete` into `public_html/`.** If the app's document root is inside that directory, the next teinum.no deployment can remove the app. Use a separate document root outside `public_html/`, or first add a directory-specific exclusion to the teinum.no workflow. That repository has not been modified here.
 
-The domain must point to this hosting account and have a working HTTPS certificate. Apache should serve the directory's `index.html`; `/squirrel` normally redirects to `/squirrel/`. No application server, cPanel API token, database or rewrite fallback is required. Share links use query parameters on the same page.
+The domain must point to this hosting account and have a working HTTPS certificate. Apache should serve the directory's `index.html`. No application server, cPanel API token, database or rewrite fallback is required. Share links use query parameters on the same page.
 
 ## 2. Add repository variables
 
@@ -25,11 +19,10 @@ Open [squirrel-safari → Settings → Secrets and variables → Actions](https:
 | Name                 | Value                                                   |
 | -------------------- | ------------------------------------------------------- |
 | `CPANEL_USERNAME`    | The SSH account username                                |
-| `CPANEL_DEPLOY_PATH` | The verified absolute upload path ending in `/squirrel` |
 | `CPANEL_HOST`        | The SSH hostname supplied by the hosting provider       |
 | `CPANEL_PORT`        | Optional; defaults to `22`                              |
 
-`CPANEL_HOST`, `CPANEL_USERNAME` and `CPANEL_DEPLOY_PATH` have been configured for this repository. Repository variables and secrets from `mteinum/teinum.no` are **not automatically available** to `mteinum/squirrel-safari`. The deployment job is associated with GitHub's `production` environment; you can alternatively keep the same values in that environment. Creating an environment is not necessary when using repository secrets.
+`CPANEL_HOST`, `CPANEL_USERNAME` have been configured for this repository. Repository variables and secrets from `mteinum/teinum.no` are **not automatically available** to `mteinum/squirrel-safari`. The deployment job is associated with GitHub's `production` environment; you can alternatively keep the same values in that environment. Creating an environment is not necessary when using repository secrets.
 
 ## 3. Add secrets
 
@@ -66,12 +59,12 @@ Configure the values above **before pushing the new workflow**. Then a push to `
 
 The workflow:
 
-1. Runs `npm ci`, all focused tests and a production build with `BASE_PATH=/squirrel/`.
+1. Runs `npm ci`, all focused tests and a production build with `BASE_PATH=/`.
 2. Uploads that build as `squirrel-safari-dist` and passes it to the deployment job.
 3. Loads the key through a temporary SSH agent, supplying its optional passphrase without printing it.
 4. Uploads assets and census snapshots with rsync; no remote files are deleted.
 5. Uploads `index.html` under a temporary name, then renames it into place after assets arrive.
-6. Downloads `https://app.teinum.no/squirrel/` with a cache-busting parameter and verifies that its HTML matches the uploaded build.
+6. Downloads `https://squirrel.teinum.no/` with a cache-busting parameter and verifies that its HTML matches the uploaded build.
 7. Removes the temporary key, SSH configuration and agent on exit.
 
 Main-branch runs queue instead of cancelling an active deployment. Older hashed assets remain available for open browser tabs; they can be pruned manually later if disk usage warrants it. Existing files elsewhere in the hosting account are untouched. A deployment can overwrite files with the same names within the configured app directory.
@@ -85,7 +78,7 @@ Main-branch runs queue instead of cancelling an active deployment. Older hashed 
 Verify the live response after changing hosting settings:
 
 ```sh
-curl -sS -H 'Accept-Encoding: gzip' -D - -o /dev/null https://app.teinum.no/squirrel/data/census.json
+curl -sS -H 'Accept-Encoding: gzip' -D - -o /dev/null https://squirrel.teinum.no/data/census.json
 ```
 
 Look for `Content-Encoding: gzip`. If an nginx proxy serves static files directly or removes compression, its configuration may also need updating by the hosting provider. See [Apache compression](https://httpd.apache.org/docs/2.4/mod/mod_deflate.html) and [cPanel compression settings](https://docs.cpanel.net/cpanel/software/optimize-website/).
@@ -94,14 +87,14 @@ Look for `Content-Encoding: gzip`. If an nginx proxy serves static files directl
 
 ```sh
 npm test
-BASE_PATH=/squirrel/ npm run build
-BASE_PATH=/squirrel/ npm run preview
+BASE_PATH=/ npm run build
+BASE_PATH=/ npm run preview
 ```
 
-Open `http://127.0.0.1:4173/squirrel/`. To run the browser smoke test against that preview:
+Open `http://127.0.0.1:4173/`. To run the browser smoke test against that preview:
 
 ```sh
-TEST_BASE_URL=http://127.0.0.1:4173/squirrel/ npm run test:browser -- --grep 'production assets'
+TEST_BASE_URL=http://127.0.0.1:4173/ npm run test:browser -- --grep 'production assets'
 ```
 
 If deployment fails:

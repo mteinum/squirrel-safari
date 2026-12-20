@@ -20,7 +20,7 @@ The standalone production entry point uses **G-FC34S4J2L2**, matching the measur
 
 ```sh
 npm test
-BASE_PATH=/squirrel/ npm run build
+BASE_PATH=/ npm run build
 # With the dev server running:
 npm run test:browser -- tests/browser/analytics.spec.ts
 ```

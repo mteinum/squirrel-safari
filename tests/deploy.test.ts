@@ -19,7 +19,7 @@ const config = {
   CPANEL_HOST: "cpanel.example.com",
   CPANEL_PORT: "22",
   CPANEL_USERNAME: "safari_test",
-  CPANEL_DEPLOY_PATH: "/home/safari_test/app.teinum.no/squirrel",
+  CPANEL_DEPLOY_PATH: "/home/safari_test/squirrel.teinum.no",
   CPANEL_SSH_KEY: "test-only-placeholder",
   CPANEL_SSH_KNOWN_HOSTS: "test-only-placeholder",
   CPANEL_PASSWORD: "",
@@ -39,6 +39,8 @@ test("deployment rejects missing credentials, panel port and unsafe destination 
     { CPANEL_PORT: "2083" },
     { CPANEL_PORT: "65536" },
     { CPANEL_HOST: "host;echo bad" },
+    { CPANEL_DEPLOY_PATH: "/home/other/squirrel.teinum.no" },
+    { CPANEL_DEPLOY_PATH: "/home/safari_test/app.teinum.no/squirrel" },
     { CPANEL_DEPLOY_PATH: "/home/safari_test/public_html" },
     { CPANEL_DEPLOY_PATH: "/home/safari_test/../squirrel" },
     { CPANEL_DEPLOY_PATH: "/home/safari_test/squirrel;echo bad" },
@@ -56,13 +58,13 @@ test("deployment rejects builds with the wrong asset base", () => {
     mkdirSync(join(dir, "data"));
     writeFileSync(
       join(dir, "index.html"),
-      '<script src="/assets/index.js"></script>',
+      '<script src="/squirrel/assets/index.js"></script>',
     );
     writeFileSync(join(dir, "data/census.json"), "{}");
     writeFileSync(join(dir, "data/park.json"), "{}");
     const result = run({}, dir);
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /BASE_PATH=\/squirrel\//);
+    assert.match(result.stderr, /BASE_PATH=\//);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -79,7 +81,7 @@ test("encrypted-key deployment uploads assets before publishing index and cleans
     mkdirSync(join(dist, "data"));
     writeFileSync(
       join(dist, "index.html"),
-      '<script src="/squirrel/assets/index.js"></script>',
+      '<script src="/assets/index.js"></script>',
     );
     writeFileSync(join(dist, "data/census.json"), "{}");
     writeFileSync(join(dist, "data/park.json"), "{}");

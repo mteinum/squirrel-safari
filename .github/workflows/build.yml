@@ -43,7 +43,7 @@ jobs:
       # Use the committed data snapshots; CI does not refresh remote census data.
       - name: Typecheck and build production assets
         env:
-          BASE_PATH: /squirrel/
+          BASE_PATH: /
         run: npm run build
 
       - name: Upload production build
@@ -57,14 +57,14 @@ jobs:
           retention-days: 14
 
   deploy:
-    name: Deploy to app.teinum.no/squirrel
+    name: Deploy to squirrel.teinum.no
     needs: build
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
       name: production
-      url: https://app.teinum.no/squirrel/
+      url: https://squirrel.teinum.no/
 
     steps:
       - name: Check out deployment script
@@ -83,7 +83,7 @@ jobs:
           CPANEL_HOST: ${{ vars.CPANEL_HOST }}
           CPANEL_PORT: ${{ vars.CPANEL_PORT || '22' }}
           CPANEL_USERNAME: ${{ vars.CPANEL_USERNAME }}
-          CPANEL_DEPLOY_PATH: ${{ vars.CPANEL_DEPLOY_PATH }}
+          CPANEL_DEPLOY_PATH: ${{ format('/home/{0}/squirrel.teinum.no', vars.CPANEL_USERNAME) }}
           CPANEL_SSH_KEY: ${{ secrets.CPANEL_SSH_KEY }}
           CPANEL_PASSWORD: ${{ secrets.CPANEL_PASSWORD }}
           CPANEL_SSH_KNOWN_HOSTS: ${{ secrets.CPANEL_SSH_KNOWN_HOSTS }}
@@ -95,7 +95,7 @@ jobs:
           curl --fail --silent --show-error --location \
             --retry 3 --retry-all-errors --retry-delay 3 \
             --connect-timeout 10 --max-time 45 \
-            "https://app.teinum.no/squirrel/?deployment=${GITHUB_SHA}" \
+            "https://squirrel.teinum.no/?deployment=${GITHUB_SHA}" \
             --output "$RUNNER_TEMP/squirrel-live.html"
           if ! cmp --silent dist/index.html "$RUNNER_TEMP/squirrel-live.html"; then
             echo 'The public URL does not serve the uploaded index.html. Check the document root and any HTML cache or rewriting.' >&2
